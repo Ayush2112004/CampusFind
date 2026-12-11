@@ -1,0 +1,21 @@
+version: "3.8"
+
+services:
+  db:
+    image: postgres:16
+    container_name: campusfind-db
+    environment:
+      POSTGRES_USER: campususer
+      POSTGRES_PASSWORD: campuspassword
+      POSTGRES_DB: campusfind
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  # Backend and Frontend can be run locally during development
+  # using npm run dev. Dockerfile instructions would go here for production.
+
+volumes:
+  pgdata:

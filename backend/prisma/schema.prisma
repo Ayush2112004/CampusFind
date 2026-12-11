@@ -1,0 +1,216 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  STUDENT
+  FACULTY
+  STAFF
+  ADMIN
+}
+
+enum ItemType {
+  LOST
+  FOUND
+}
+
+enum ItemStatus {
+  LOST
+  FOUND
+  MATCHED
+  CLAIM_PENDING
+  UNDER_VERIFICATION
+  APPROVED
+  REJECTED
+  HANDED_OVER
+  CLOSED
+  DISPUTED
+}
+
+enum ClaimStatus {
+  PENDING
+  UNDER_VERIFICATION
+  APPROVED
+  REJECTED
+  DISPUTED
+  CLOSED
+}
+
+model User {
+  id            String    @id @default(uuid())
+  fullName      String
+  collegeEmail  String    @unique
+  password      String
+  phoneNumber   String?
+  department    String?
+  studentId     String?
+  role          Role      @default(STUDENT)
+  profilePhoto  String?
+  emailVerified Boolean   @default(false)
+  accountStatus String    @default("ACTIVE")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  reportedItems Item[]    @relation("ReportedItems")
+  claims        Claim[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+  approvedHandOvers Handover[] @relation("ApprovedHandovers")
+}
+
+model Item {
+  id                  String     @id @default(uuid())
+  itemType            ItemType
+  category            String
+  title               String
+  description         String
+  brand               String?
+  model               String?
+  color               String?
+  material            String?
+  location            String
+  latitude            Float?
+  longitude           Float?
+  dateLostFound       DateTime
+  timeLostFound       String?
+  
+  reportedById        String
+  reportedBy          User       @relation("ReportedItems", fields: [reportedById], references: [id])
+  
+  status              ItemStatus @default(LOST)
+  images              String[]
+  identifyingFeatures String?
+  serialNumber        String?
+  imei                String?
+  
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  claims              Claim[]
+  handovers           Handover[]
+  lostMatches         MatchResult[] @relation("LostItemMatch")
+  foundMatches        MatchResult[] @relation("FoundItemMatch")
+}
+
+model Claim {
+  id                  String       @id @default(uuid())
+  itemId              String
+  item                Item         @relation(fields: [itemId], references: [id])
+  claimantId          String
+  claimant            User         @relation(fields: [claimantId], references: [id])
+  
+  status              ClaimStatus  @default(PENDING)
+  matchScore          Float?
+  
+  verificationRequest VerificationRequest?
+  
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+}
+
+model VerificationRequest {
+  id                         String       @id @default(uuid())
+  claimId                    String       @unique
+  claim                      Claim        @relation(fields: [claimId], references: [id])
+  
+  status                     String       @default("PENDING") // PENDING, REVIEW, VERIFIED, FAILED
+  documentMatchScore         Float?
+  serialMatchScore           Float?
+  imeiMatchScore             Float?
+  customQuestionMatchScore   Float?
+  totalScore                 Float?
+  notes                      String?
+  
+  documents                  VerificationDocument[]
+  questions                  OwnershipQuestion[]
+  
+  createdAt                  DateTime     @default(now())
+  updatedAt                  DateTime     @updatedAt
+}
+
+model VerificationDocument {
+  id            String              @id @default(uuid())
+  requestId     String
+  request       VerificationRequest @relation(fields: [requestId], references: [id])
+  documentType  String              // INVOICE, RECEIPT, ID
+  documentUrl   String
+  extractedData Json?
+  
+  createdAt     DateTime            @default(now())
+}
+
+model OwnershipQuestion {
+  id              String              @id @default(uuid())
+  requestId       String
+  request         VerificationRequest @relation(fields: [requestId], references: [id])
+  question        String
+  providedAnswer  String?
+  isCorrect       Boolean?
+  
+  createdAt       DateTime            @default(now())
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  title     String
+  message   String
+  type      String   // MATCH, CLAIM, HANDOVER, ALERT
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String
+  actor      User     @relation(fields: [actorId], references: [id])
+  action     String
+  entityType String
+  entityId   String
+  metadata   Json?
+  ipAddress  String?
+  timestamp  DateTime @default(now())
+}
+
+model Handover {
+  id                 String   @id @default(uuid())
+  itemId             String
+  item               Item     @relation(fields: [itemId], references: [id])
+  claimantId         String
+  finderId           String?
+  approvedById       String
+  approvedBy         User     @relation("ApprovedHandovers", fields: [approvedById], references: [id])
+  handoverDate       DateTime
+  handoverLocation   String
+  verificationStatus String
+  notes              String?
+  confirmationCode   String?
+  createdAt          DateTime @default(now())
+}
+
+model MatchResult {
+  id              String   @id @default(uuid())
+  
+  lostItemId      String
+  lostItem        Item     @relation("LostItemMatch", fields: [lostItemId], references: [id])
+  
+  foundItemId     String
+  foundItem       Item     @relation("FoundItemMatch", fields: [foundItemId], references: [id])
+  
+  matchScore      Float
+  visualScore     Float?
+  metadataScore   Float?
+  locationScore   Float?
+  timeScore       Float?
+  brandScore      Float?
+  identifierScore Float?
+  
+  createdAt       DateTime @default(now())
+}
